@@ -43,46 +43,20 @@ class GameManager:
         if not game:
             return False
 
-        ai_board = game.ai_board
-
-        if use_quantum:
-            placer = QuantumShipPlacer(board_size=10)
-
-        # Standard ship configuration
-        ship_types = [
-            ShipType.CARRIER,
-            ShipType.BATTLESHIP,
-            ShipType.CRUISER,
-            ShipType.SUBMARINE,
-            ShipType.DESTROYER
-        ]
-
-        for ship_type in ship_types:
-            placed = False
-            attempts = 0
-            max_attempts = 100
-
-            while not placed and attempts < max_attempts:
-                if use_quantum:
-                    start_pos, orientation_str = placer.quantum_random_placement(ship_type.length)
-                    orientation = Orientation.HORIZONTAL if orientation_str == "horizontal" else Orientation.VERTICAL
-                else:
-                    # Classical random placement
-                    x = random.randint(0, 9)
-                    y = random.randint(0, 9)
-                    start_pos = (x, y)
-                    orientation = random.choice([Orientation.HORIZONTAL, Orientation.VERTICAL])
-
-                ship = Ship(ship_type, start_pos, orientation)
-                placed = ai_board.place_ship(ship)
-                attempts += 1
-
-            if not placed:
-                # Reset and try again
-                game.ai_board = GameBoard()
-                return self.setup_ai_board(game_id, use_quantum)
-
+        self._fill(game.ai_board, use_quantum)
         return True
+
+    @staticmethod
+    def _fill(board: GameBoard, use_quantum: bool = True):
+        placer = QuantumShipPlacer(board.size)
+        for ship_type in ShipType:
+            if use_quantum:
+                placer.place(board, ship_type)
+                continue
+            while not board.place_ship(Ship(
+                ship_type, (random.randrange(board.size), random.randrange(board.size)), random.choice(list(Orientation))
+            )):
+                pass
 
     def place_player_ship(self, game_id: str, ship_type_name: str,
                           start_x: int, start_y: int, orientation: str) -> dict:
@@ -135,7 +109,11 @@ class GameManager:
             return {"success": False, "message": "Not your turn"}
 
         # Process shot
+        if len(game.player_board.ships) < len(ShipType) or len(game.ai_board.ships) < len(ShipType):
+            return {"success": False, "message": "Place all ships first"}
         result = game.ai_board.receive_shot((x, y))
+        if result["result"] == "already_shot":
+            return {"success": False, "message": result["message"]}
 
         # Check if game is over
         game.check_game_over()
@@ -175,9 +153,6 @@ class GameManager:
         # Process shot
         result = game.player_board.receive_shot(target)
 
-        # Update AI based on result
-        ai.process_shot_result(target, result)
-
         # Check if game is over
         game.check_game_over()
 
@@ -206,27 +181,7 @@ class GameManager:
         # Reset player board
         game.player_board = GameBoard()
 
-        ship_types = [
-            ShipType.CARRIER,
-            ShipType.BATTLESHIP,
-            ShipType.CRUISER,
-            ShipType.SUBMARINE,
-            ShipType.DESTROYER
-        ]
-
-        for ship_type in ship_types:
-            placed = False
-            attempts = 0
-            max_attempts = 100
-
-            while not placed and attempts < max_attempts:
-                x = random.randint(0, 9)
-                y = random.randint(0, 9)
-                orientation = random.choice([Orientation.HORIZONTAL, Orientation.VERTICAL])
-
-                ship = Ship(ship_type, (x, y), orientation)
-                placed = game.player_board.place_ship(ship)
-                attempts += 1
+        self._fill(game.player_board)
 
         return {
             "success": True,

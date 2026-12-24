@@ -6,17 +6,17 @@ import HamburgerMenu from './components/HamburgerMenu';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import Modal from './components/Modal';
-import { quantumApi, type BombResult } from './api/quantumApi';
+import { quantumApi, type BombResult, type ScanAnswer } from './api/quantumApi';
 import type { QuantumShip, GamePhase } from './types/types';
 
 const QUANTUM_SHIPS: Omit<QuantumShip, 'position' | 'damage'>[] = [
-  { name: 'Quantum Destroyer', iconPath: '/ships/destroyer.png' },
-  { name: 'Quantum Cruiser', iconPath: '/ships/cruiser.png' },
-  { name: 'Quantum Carrier', iconPath: '/ships/carrier.png' },
+  { name: 'Quantum Destroyer', iconPath: '/ships/6175143-4139355671.png' },
+  { name: 'Quantum Cruiser', iconPath: '/ships/6175146-1865715608.png' },
+  { name: 'Quantum Carrier', iconPath: '/ships/6175147-1818901675.png' },
 ];
 
 function App() {
-  const [isSidebarOpen, setSidebarOpen] = useState(true);
+  const [isSidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 1300);
   const [gameId, setGameId] = useState<string | null>(null);
   const [gamePhase, setGamePhase] = useState<GamePhase>('setup');
 
@@ -33,6 +33,9 @@ function App() {
   const [winner, setWinner] = useState<number | null>(null);
   const [lastBombResult, setLastBombResult] = useState<BombResult | null>(null);
   const [aiTarget, setAiTarget] = useState<number | null>(null);
+  const [move, setMove] = useState<'attack' | 'scan'>('attack');
+  const [scans, setScans] = useState<Record<number, ScanAnswer>>({});
+  const [busy, setBusy] = useState(false);
 
   // Modals
   const [isRefreshModalOpen, setRefreshModalOpen] = useState(false);
@@ -47,7 +50,6 @@ function App() {
       try {
         const { game_id } = await quantumApi.createGame();
         setGameId(game_id);
-        console.log('✅ Game created:', game_id);
       } catch (error) {
         console.error('❌ Error creating game:', error);
         alert('Failed to connect to quantum backend. Make sure the server is running on port 5001!');
@@ -61,7 +63,6 @@ function App() {
     try {
       const { game_id } = await quantumApi.createGame();
       setGameId(game_id);
-      console.log('✅ Game created:', game_id);
     } catch (error) {
       console.error('❌ Error creating game:', error);
       alert('Failed to connect to quantum backend. Make sure the server is running on port 5001!');
@@ -83,9 +84,8 @@ function App() {
           try {
             await quantumApi.setShips(gameId, 1, newPositions);
             setPlayerShips(newPositions);
-            await quantumApi.autoSetup(gameId);
+            await quantumApi.hideOpponentShips(gameId);
             setGamePhase('player-turn');
-            console.log('✅ Ships placed! Game starting...');
           } catch (error) {
             console.error('❌ Error placing ships:', error);
           }
@@ -94,9 +94,16 @@ function App() {
       return;
     }
 
-    // Player turn - attack
-    if (gamePhase === 'player-turn' && !gameOver) {
+    // Player turn - scan or attack
+    if (gamePhase === 'player-turn' && !gameOver && !busy) {
+      setBusy(true);
       try {
+        if (move === 'scan') {
+          const { result } = await quantumApi.scan(gameId, 1, position);
+          setScans((known) => ({ ...known, [position]: result === 'touched' ? known[position] ?? result : result }));
+          await aiTurn();
+          return;
+        }
         const result = await quantumApi.bomb(gameId, 1, position);
         setLastBombResult(result);
         setOpponentDamage(result.damage_results.updated_damage);
@@ -120,7 +127,9 @@ function App() {
           }, 3000); // Wait 3 seconds before AI attacks
         }
       } catch (error) {
-        console.error('❌ Error bombing:', error);
+        console.error('❌ Error in your turn:', error);
+      } finally {
+        setBusy(false);
       }
     }
   };
@@ -175,6 +184,8 @@ function App() {
     setWinner(null);
     setLastBombResult(null);
     setAiTarget(null);
+    setScans({});
+    setBusy(false);
     setRefreshModalOpen(false);
     setWinModalOpen(false);
     setLoseModalOpen(false);
@@ -211,7 +222,7 @@ function App() {
             <h2>🎯 Setup Phase: Select 3 positions for your ships ({selectedPositions.length}/3)</h2>
           )}
           {gamePhase === 'player-turn' && !gameOver && (
-            <h2>⚛️ Your Turn: Select a position to attack!</h2>
+            <h2>⚛️ Your Turn: Select a position to {move}!</h2>
           )}
           {gamePhase === 'ai-turn' && !gameOver && (
             <h2>🤖 AI Turn: Quantum attack incoming on position {aiTarget}...</h2>
@@ -221,7 +232,15 @@ function App() {
           )}
         </div>
 
+        {gamePhase !== 'setup' && !gameOver && (
+          <div className="move-choice" role="group" aria-label="Choose your move">
+            <button type="button" aria-pressed={move === 'attack'} onClick={() => setMove('attack')}>💥 Attack</button>
+            <button type="button" aria-pressed={move === 'scan'} onClick={() => setMove('scan')}>🔭 Scan without touching</button>
+          </div>
+        )}
+
         <Grid
+          scans={scans}
           playerShips={gamePhase === 'setup' ? selectedPositions : playerShips}
           opponentDamage={opponentDamage}
           onCellClick={handleCellClick}
@@ -254,8 +273,8 @@ function App() {
           <div className="quantum-results">
             <p><strong>🎯 Target:</strong> Position {lastBombResult.bomb_position}</p>
             <p><strong>🚢 Hit Ship:</strong> {lastBombResult.hit_ship ? '✅ Yes' : '❌ No'}</p>
-            <p><strong>⚛️ Quantum Probability:</strong> {(lastBombResult.quantum_measurements.probabilities[lastBombResult.bomb_position] * 100).toFixed(2)}%</p>
-            <p><strong>💥 Damage Dealt:</strong> {lastBombResult.damage_results.damage_percentages[lastBombResult.bomb_position].toFixed(1)}%</p>
+            <p><strong>⚛️ Chance to measure 1:</strong> {(lastBombResult.quantum_measurements.probabilities[lastBombResult.bomb_position] * 100).toFixed(1)}%</p>
+            <p><strong>💥 Total Damage There:</strong> {lastBombResult.damage_results.updated_damage[lastBombResult.bomb_position].toFixed(1)}%</p>
             <p><strong>💀 Enemy Ships Destroyed:</strong> {lastBombResult.damage_results.destroyed_ships.length}/3</p>
             <hr style={{margin: '15px 0'}} />
             <p style={{fontSize: '0.9em', color: '#666'}}>
@@ -276,13 +295,9 @@ function App() {
           <div className="quantum-results">
             <p><strong>🎯 AI Targeted:</strong> Position {aiTarget}</p>
             <p><strong>🚢 Hit Your Ship:</strong> {lastBombResult.hit_ship ? '✅ Yes - They found you!' : '❌ Miss'}</p>
-            <p><strong>⚛️ Quantum Probability:</strong> {(lastBombResult.quantum_measurements.probabilities[lastBombResult.bomb_position] * 100).toFixed(2)}%</p>
-            <p><strong>💥 Damage to You:</strong> {lastBombResult.damage_results.damage_percentages[lastBombResult.bomb_position].toFixed(1)}%</p>
+            <p><strong>⚛️ Chance to measure 1:</strong> {(lastBombResult.quantum_measurements.probabilities[lastBombResult.bomb_position] * 100).toFixed(1)}%</p>
+            <p><strong>💥 Total Damage There:</strong> {lastBombResult.damage_results.updated_damage[lastBombResult.bomb_position].toFixed(1)}%</p>
             <p><strong>💀 Your Ships Destroyed:</strong> {lastBombResult.damage_results.destroyed_ships.length}/3</p>
-            <hr style={{margin: '15px 0'}} />
-            <p style={{fontSize: '0.9em', color: '#666'}}>
-              ⏳ Calculating quantum interference patterns...
-            </p>
           </div>
         )}
       </Modal>
@@ -302,7 +317,7 @@ function App() {
         onConfirm={handleRefreshConfirm}
         title="🎉 Victory!"
       >
-        You've destroyed all enemy ships using quantum mechanics! The Elitzur-Vaidman principle prevails!
+        You sank all three enemy ships. Play again?
       </Modal>
 
       <Modal
@@ -311,7 +326,7 @@ function App() {
         onConfirm={handleRefreshConfirm}
         title="💀 Defeat!"
       >
-        The enemy's quantum attacks have destroyed your fleet. Better luck next time, quantum warrior!
+        The computer sank all three of your ships. Play again?
       </Modal>
     </div>
   );

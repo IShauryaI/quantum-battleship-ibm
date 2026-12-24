@@ -1,311 +1,128 @@
-"""
-Test Script for Quantum Battleship API - Hackathon Implementation
-Tests the Elitzur-Vaidman bomb tester based game
-"""
-
-import requests
-import json
-import time
-
-BASE_URL = "http://localhost:5000"
-
-
-def print_response(title, response):
-    """Pretty print API response"""
-    print(f"\n{'=' * 70}")
-    print(f" {title}")
-    print(f"{'=' * 70}")
-    print(f"Status Code: {response.status_code}")
-    try:
-        data = response.json()
-        # Print visualization nicely if it exists
-        if 'damage_visualization' in data:
-            print(data['damage_visualization'])
-            del data['damage_visualization']  # Remove for cleaner JSON display
-        if 'visualization' in data:
-            for player, viz in data['visualization'].items():
-                print(viz)
-            del data['visualization']
-        print(f"\nResponse:\n{json.dumps(data, indent=2)}")
-    except:
-        print(f"Response: {response.text}")
-    print(f"{'=' * 70}\n")
-
-
-def test_quantum_game_flow():
-    """
-    Test a complete quantum battleship game following hackathon specifications.
-    """
-
-    print("\n" + "=" * 70)
-    print("🎮 QUANTUM BATTLESHIP - HACKATHON TEST")
-    print("   Based on Elitzur-Vaidman Bomb Tester Experiment")
-    print("=" * 70 + "\n")
-
-    # 1. Check health
-    response = requests.get(f"{BASE_URL}/api/quantum/health")
-    print_response("Health Check", response)
-
-    # 2. Create new quantum game
-    response = requests.post(f"{BASE_URL}/api/quantum/game/new")
-    print_response("Create Quantum Game", response)
-
-    if response.status_code != 201:
-        print(" Failed to create game. Exiting.")
-        return
-
-    game_id = response.json()["game_id"]
-    print(f"✅ Quantum Game Created! ID: {game_id}\n")
-
-    # 3. Set ship positions for both players
-    # Player 1 ships at positions 0, 2, 4
-    response = requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/set-ships",
-        json={"player": 1, "positions": [0, 2, 4]}
-    )
-    print_response("Set Player 1 Ships (0, 2, 4)", response)
-
-    # Player 2 ships at positions 1, 2, 3
-    response = requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/set-ships",
-        json={"player": 2, "positions": [1, 2, 3]}
-    )
-    print_response("Set Player 2 Ships (1, 2, 3)", response)
-
-    # 4. Get quantum circuit information
-    response = requests.get(f"{BASE_URL}/api/quantum/game/{game_id}/quantum-info")
-    print_response("Quantum Circuit Information", response)
-
-    # 5. Play several rounds
-    print("\n" + "🎯 PLAYING QUANTUM BATTLESHIP ROUNDS" + "\n")
-
-    rounds = [
-        # (player, target_position)
-        (1, 1),  # Player 1 bombs position 1 (hits P2's ship!)
-        (2, 0),  # Player 2 bombs position 0 (hits P1's ship!)
-        (1, 2),  # Player 1 bombs position 2 (hits P2's ship!)
-        (2, 2),  # Player 2 bombs position 2 (hits P1's ship!)
-        (1, 3),  # Player 1 bombs position 3 (hits P2's ship!)
-        (2, 4),  # Player 2 bombs position 4 (hits P1's ship!)
-    ]
-
-    for round_num, (player, position) in enumerate(rounds, 1):
-        print(f"\n--- Round {round_num}: Player {player} bombs position {position} ---")
-
-        response = requests.post(
-            f"{BASE_URL}/api/quantum/game/{game_id}/bomb",
-            json={"player": player, "position": position}
-        )
-        print_response(f"Round {round_num} - Quantum Bomb", response)
-
-        if response.json().get("game_over"):
-            print("🎉 GAME OVER!")
-            winner = response.json().get("winner")
-            print(f"🏆 Winner: Player {winner}")
-            break
-
-        time.sleep(0.5)  # Brief pause between rounds
-
-    # 6. Get final visualization
-    response = requests.get(f"{BASE_URL}/api/quantum/game/{game_id}/visualize")
-    print_response("Final Damage Visualization", response)
-
-    # 7. Get full game state
-    response = requests.get(f"{BASE_URL}/api/quantum/game/{game_id}?view=0")
-    print_response("Full Game State", response)
-
-    # Clean up
-    requests.delete(f"{BASE_URL}/api/quantum/game/{game_id}")
-
-    print("\n✅ Quantum Game Test Complete!\n")
-
-
-def test_auto_setup():
-    """Test auto-setup feature for quick testing"""
+from collections import Counter
 
-    print("\n" + "=" * 70)
-    print("🔄 TESTING AUTO-SETUP")
-    print("=" * 70 + "\n")
+import numpy as np
+import pytest
+from app import app
+from models import GameBoard, ShipType
+from qiskit_aer import AerSimulator
+from quantum_ai import QuantumAI, QuantumShipPlacer, quantum_choice, quantum_number
+from quantum_battleship_core import GRID, SCAN_STEPS, QuantumBattleshipGame, scan_circuit, scan_success
 
-    # Create game
-    response = requests.post(f"{BASE_URL}/api/quantum/game/new")
-    game_id = response.json()["game_id"]
+API = "/api/quantum/game"
 
-    # Auto-setup ships
-    response = requests.post(f"{BASE_URL}/api/quantum/game/{game_id}/auto-setup")
-    print_response("Auto-Setup Ships", response)
 
-    # Play a few rounds with auto-setup
-    for i in range(5):
-        player = 1 if i % 2 == 0 else 2
-        position = i % 5
-
-        response = requests.post(
-            f"{BASE_URL}/api/quantum/game/{game_id}/bomb",
-            json={"player": player, "position": position}
-        )
-
-        print(f"\n--- Auto Round {i + 1}: Player {player} → Position {position} ---")
-        if 'damage_visualization' in response.json():
-            print(response.json()['damage_visualization'])
-
-        if response.json().get("game_over"):
-            print(f"🎉 Game Over! Winner: Player {response.json()['winner']}")
-            break
-
-    # Visualize
-    response = requests.get(f"{BASE_URL}/api/quantum/game/{game_id}/visualize")
-    print_response("Auto-Setup Visualization", response)
-
-    # Clean up
-    requests.delete(f"{BASE_URL}/api/quantum/game/{game_id}")
-
-    print("\n✅ Auto-Setup Test Complete!\n")
-
-
-def demonstrate_quantum_detection():
-    """
-    Demonstrate the quantum detection principle:
-    Ships can be detected through quantum interference without direct hits
-    """
-
-    print("\n" + "=" * 70)
-    print("  DEMONSTRATING QUANTUM SHIP DETECTION")
-    print("   (Elitzur-Vaidman Bomb Tester Principle)")
-    print("=" * 70 + "\n")
-
-    # Create game
-    response = requests.post(f"{BASE_URL}/api/quantum/game/new")
-    game_id = response.json()["game_id"]
-
-    # Set ships
-    # Player 1: ships at 0, 1, 2
-    # Player 2: ships at 2, 3, 4
-    requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/set-ships",
-        json={"player": 1, "positions": [0, 1, 2]}
-    )
-    requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/set-ships",
-        json={"player": 2, "positions": [2, 3, 4]}
-    )
-
-    print("Setup:")
-    print("  Player 1 ships: [0, 1, 2]")
-    print("  Player 2 ships: [2, 3, 4]\n")
-
-    print(" Player 1 will bomb position 2 (which HAS a Player 2 ship)")
-    response = requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/bomb",
-        json={"player": 1, "position": 2}
-    )
-
-    print("\n Quantum Measurement Results:")
-    result = response.json()
-    if 'quantum_measurements' in result:
-        probs = result['quantum_measurements']['probabilities']
-        print(f"  Probabilities of |1⟩ for each position:")
-        for i, p in enumerate(probs):
-            ship_status = "← SHIP HERE" if i in [2, 3, 4] else ""
-            print(f"    Position {i}: {p:.4f} {ship_status}")
-
-    print(result.get('damage_visualization', ''))
-
-    print("\n💡 Notice how the quantum circuit detects the ship through")
-    print("   interference pattern changes, even without 'hitting' it directly!")
-
-    # Clean up
-    requests.delete(f"{BASE_URL}/api/quantum/game/{game_id}")
-
-    print("\n Quantum Detection Demo Complete!\n")
-
-
-def test_validation():
-    """Test input validation"""
-
-    print("\n" + "=" * 70)
-    print("🧪 TESTING INPUT VALIDATION")
-    print("=" * 70 + "\n")
-
-    # Create game
-    response = requests.post(f"{BASE_URL}/api/quantum/game/new")
-    game_id = response.json()["game_id"]
-
-    # Test invalid ship positions
-    print("Test 1: Invalid number of ships (4 instead of 3)")
-    response = requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/set-ships",
-        json={"player": 1, "positions": [0, 1, 2, 3]}
-    )
-    print(f"  Result: {response.json()['message']}\n")
-
-    print("Test 2: Duplicate positions")
-    response = requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/set-ships",
-        json={"player": 1, "positions": [0, 0, 1]}
-    )
-    print(f"  Result: {response.json()['message']}\n")
-
-    print("Test 3: Out of range position")
-    response = requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/set-ships",
-        json={"player": 1, "positions": [0, 1, 5]}
-    )
-    print(f"  Result: {response.json()['message']}\n")
-
-    print("Test 4: Valid setup")
-    response = requests.post(
-        f"{BASE_URL}/api/quantum/game/{game_id}/set-ships",
-        json={"player": 1, "positions": [0, 2, 4]}
-    )
-    print(f"  Result: {response.json()['message']}\n")
-
-    # Clean up
-    requests.delete(f"{BASE_URL}/api/quantum/game/{game_id}")
-
-    print("✅ Validation Tests Complete!\n")
-
-
-if __name__ == "__main__":
-    try:
-        print("\n Starting Quantum Battleship Tests...")
-        print("📍 Make sure the server is running: python app_quantum.py")
-        print()
-
-        # Test if server is running
-        try:
-            requests.get(f"{BASE_URL}/api/quantum/health")
-        except requests.exceptions.ConnectionError:
-            print(" ERROR: Cannot connect to server!")
-            print("   Please start the server first: python app_quantum.py")
-            exit(1)
-
-        # Run tests
-        test_quantum_game_flow()
-        test_auto_setup()
-        demonstrate_quantum_detection()
-        test_validation()
-
-        print("\n" + "=" * 70)
-        print("🎉 ALL TESTS COMPLETED SUCCESSFULLY!")
-        print("=" * 70)
-        print("\n Hackathon Requirements Met:")
-        print("   5-cell grid (positions 0-4)")
-        print("   3 ships per player")
-        print("   setShipPosition() function")
-        print("   bombShip() function")
-        print("   5-qubit quantum circuit")
-        print("   RY gate rotations for hits")
-        print("   Quantum measurement with get_counts()")
-        print("   calculateDamageToShips() function")
-        print("   >95% damage threshold for game over")
-        print("   Damage visualization")
-        print("   Based on Elitzur-Vaidman bomb tester")
-        print("\n⚛  Quantum Features Demonstrated!")
-        print("=" * 70 + "\n")
-
-    except Exception as e:
-        print(f"\n❌ Error during testing: {e}")
-        import traceback
-
-        traceback.print_exc()
+@pytest.fixture
+def game():
+    game = QuantumBattleshipGame("test", AerSimulator(seed_simulator=1))
+    game.set_ships(1, [0, 1, 2])
+    game.set_ships(2, [2, 3, 4])
+    return game
+
+
+def scan_results(ship: bool, steps: int) -> Counter:
+    counts = AerSimulator(seed_simulator=7).run(scan_circuit(ship, steps), shots=4000).result().get_counts()
+    results = Counter()
+    for bits, number in counts.items():
+        alarms, end = bits.split()
+        results["touched" if "1" in alarms else "empty" if end == "1" else "ship"] += number / 4000
+    return results
+
+
+def test_scan_never_reports_a_ship_in_an_empty_cell():
+    assert scan_results(False, SCAN_STEPS) == {"empty": pytest.approx(1)}
+
+
+@pytest.mark.parametrize("steps", [2, 6, SCAN_STEPS])
+def test_scan_finds_ships_without_touching_them_as_often_as_theory_says(steps):
+    assert scan_results(True, steps)["ship"] == pytest.approx(scan_success(steps), abs=0.03)
+
+
+def test_more_steps_make_the_scan_safer():
+    assert scan_success(2) == pytest.approx(0.25)
+    assert scan_success(2) < scan_success(6) < scan_success(SCAN_STEPS) < scan_success(200) < 1
+
+
+def test_three_hits_sink_a_ship_and_misses_do_nothing(game):
+    damage = []
+    for _ in range(3):
+        damage.append(game.bomb(1, 2)["damage_results"]["updated_damage"][2])
+        assert not game.bomb(2, 4)["hit_ship"]
+    assert damage == [pytest.approx(25, abs=5), pytest.approx(75, abs=5), 100]
+    assert game.damage[1] == [0] * GRID
+
+
+def test_win(game):
+    for cell in (2, 3, 4):
+        for _ in range(3):
+            result = game.bomb(1, cell)
+            if not result["game_over"]:
+                game.bomb(2, 4)
+    assert (result["winner"], game.winner) == (1, 1)
+    with pytest.raises(ValueError, match="over"):
+        game.bomb(2, 0)
+
+
+def test_turns_and_positions(game):
+    with pytest.raises(ValueError, match="not your turn"):
+        game.bomb(2, 0)
+    for wrong in (5, -1, "2", None, True):
+        with pytest.raises(ValueError):
+            game.scan(1, wrong)
+    game.scan(1, 0)
+    assert game.turn == 2
+
+
+def test_web_game_keeps_my_ships_and_hides_theirs():
+    client = app.test_client()
+    game = f"{API}/{client.post(API + '/new').json['game_id']}"
+    assert client.post(game + "/bomb", json={"player": 1, "position": 0}).status_code == 400
+    client.post(game + "/set-ships", json={"player": 1, "positions": [0, 2, 4]})
+    assert client.post(game + "/set-ships", json={"player": 2, "positions": [0, 0, 1]}).status_code == 400
+    assert client.post(game + "/auto-setup").json == {"success": True}
+    state = client.get(game).json["state"]
+    assert state["my_ships"] == [0, 2, 4]
+    assert not any("ships" in key and key != "my_ships" for key in state)
+    assert client.post(game + "/scan", json={"player": 1, "position": 3}).json["result"] in ("ship", "empty", "touched")
+    assert client.get(API + "/unknown").status_code == 404
+
+
+def test_random_numbers_are_fair():
+    counts = Counter(quantum_number(10) for _ in range(5000))
+    assert set(counts) == set(range(10))
+    assert max(counts.values()) < 620 and min(counts.values()) > 380
+
+
+def test_choice_follows_the_weights():
+    picks = Counter(quantum_choice(np.array([0.0, 1.0, 3.0])) for _ in range(600))
+    assert picks[0] == 0
+    assert picks[2] / 600 == pytest.approx(0.75, abs=0.07)
+
+
+def test_ships_use_the_whole_board():
+    starts = set()
+    for _ in range(80):
+        board = GameBoard()
+        QuantumShipPlacer().place(board, ShipType.DESTROYER)
+        starts.add(board.ships[0].start_pos)
+    assert max(x for x, _ in starts) >= 8 and max(y for _, y in starts) >= 8
+
+
+def test_computer_never_repeats_a_shot_and_finishes_what_it_hits():
+    board, ai = GameBoard(), QuantumAI()
+    for ship in ShipType:
+        QuantumShipPlacer().place(board, ship)
+    while not board.all_ships_sunk():
+        assert board.receive_shot(ai.make_move(board))["result"] != "already_shot"
+    assert len(board.shots_taken) <= 100
+
+
+def test_classic_game_through_the_web():
+    client = app.test_client()
+    game = f"/api/game/{client.post('/api/game/new').json['game_id']}"
+    assert not client.post(game + "/shoot", json={"x": 0, "y": 0}).json["success"]
+    client.post(game + "/setup")
+    client.post(game + "/auto-place")
+    assert client.post(game + "/shoot", json={"x": 0, "y": 0}).json["success"]
+    assert client.post(game + "/ai-turn").json["success"]
+    assert not client.post(game + "/shoot", json={"x": 0, "y": 0}).json["success"]
+    assert client.post(game + "/shoot", json={"x": "a", "y": 0}).status_code == 400
