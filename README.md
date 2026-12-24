@@ -1,101 +1,87 @@
-# ⚛️ Quantum Battleship 🚢
+# Quantum Battleship
 
-Welcome to Quantum Battleship, a unique take on the classic naval combat game, infused with the fascinating principles of quantum mechanics! This project explores two distinct game modes: a traditional Battleship experience enhanced with a Quantum AI, and a specialized "Quantum Battleship" game based on the Elitzur-Vaidman bomb tester experiment.
+A battleship game that runs on simulated quantum circuits, built with IBM's Qiskit. It started at the Qiskit 2025 hackathon.
 
-<img width="1728" height="995" alt="Screenshot 2025-12-19 at 7 25 50 AM" src="https://github.com/user-attachments/assets/6d4bccd5-ff8c-44fa-8651-e66ec393a139" />
+<img width="1728" alt="The Quantum Battleship game screen" src="https://github.com/user-attachments/assets/6d4bccd5-ff8c-44fa-8651-e66ec393a139" />
 
-## ✨ Features
+## The game
 
-### 🎮 Classic Battleship with Quantum AI
+You and the computer each hide three ships in five cells. On your turn you can:
 
-Experience the familiar game of Battleship with an intelligent twist!
+- **Attack.** Every hit turns the ship's qubit a third of the way from 0 to 1. The chance of measuring 1 is the damage, so the damage is about 25%, then 75%, then 100%.
+- **Scan without touching.** You learn if a ship is there, and the ship does not notice.
 
-*   **Standard 10x10 Grid:** Play on the traditional battlefield.
-*   **Intelligent Quantum AI Opponent:**
-    *   **Quantum Ship Placement:** AI uses quantum randomness for unpredictable and strategic ship deployment. 🎲
-    *   **Quantum Targeting Strategy:** AI employs quantum superposition and measurement to analyze the board and make optimal shot decisions, maintaining a probability map and adapting its strategy based on hits and misses. 🎯
-*   **Player vs. AI:** Challenge a sophisticated AI that learns and adapts.
-*   **Full Game Mechanics:** Ship placement, shooting, hit/miss detection, and game-over conditions.
+### How the scan works
 
-### 🔬 Quantum Battleship (Elitzur-Vaidman Experiment)
+The scan is the [Elitzur-Vaidman bomb tester](https://en.wikipedia.org/wiki/Elitzur%E2%80%93Vaidman_bomb_tester), a real quantum experiment.
 
-Dive into the quantum realm with a game mode directly inspired by quantum physics!
+1. A photon starts at "stay away" and is turned toward "visit the cell" in 12 small steps.
+2. In an empty cell nothing looks at the photon. The small turns add up and it ends at "visit".
+3. A ship checks for the photon after every step. Each check almost always finds nothing, and that puts the photon back to "stay away".
+4. So if the photon ends at "stay away", a ship must be there, even though it was never touched.
 
-*   **Elitzur-Vaidman Bomb Tester:** Detect opponent ships using quantum interference without directly "hitting" them. 🤯
-*   **5-Cell Quantum Grid:** A simplified grid (0-4) where each position is represented by a qubit.
-*   **Quantum Circuit Simulation:** Utilizes Qiskit to simulate quantum circuits, applying RY rotations to qubits corresponding to ship positions.
-*   **Probabilistic Damage:** Damage accumulates based on quantum measurement probabilities, reflecting the likelihood of a ship's presence. 💥
-*   **Unique Win Condition:** Game ends when all 3 of an opponent's ships reach over 95% damage through quantum detection.
+| Steps | Chance to find a ship without touching it |
+| --- | --- |
+| 2 | 25% |
+| 6 | 66% |
+| 12, used in the game | 81% |
 
-## 🚀 Technologies Used
+An empty cell is never reported as a ship. The tests compare 4,000 simulated scans with these numbers.
 
-*   **Backend:**
-    *   Python 🐍
-    *   Flask (Web Framework)
-    *   Qiskit (Quantum Computing Framework) ⚛️
-    *   Numpy (Numerical Computing)
-*   **Frontend:**
-    *   React (JavaScript Library) ⚛️
-    *   Vite (Build Tool)
-    *   TypeScript
-    *   CSS
+## The computer player
 
-## ⚙️ Setup & Installation
+The server also has a classic 10 by 10 game with its own web routes. There the computer counts every way your ships could still lie, puts those counts into a quantum state, and measures one target.
 
-To get this quantum naval battle running on your machine, follow these steps:
+| Player | Average shots to sink all five ships, 200 games |
+| --- | --- |
+| Random guesses | 95.3 |
+| First version | 67.3 |
+| This version | **46.8** |
 
-### 📦 Backend Setup
+The smart part is the counting, which is normal code. The quantum circuit makes the random choice, so the moves are hard to predict.
 
-1.  **Navigate to the backend directory:**
-    ```bash
-    cd backend
-    ```
-2.  **Install Python dependencies:**
-    ```bash
-    pip install -r requirements.txt
-    ```
-3.  **Run the Classic Battleship API:**
-    ```bash
-    python app.py
-    # or using the provided script: ./run.sh
-    ```
-    This will start the API for the Classic Battleship game, usually on `http://localhost:5001`.
+## Run it
 
-4.  **Run the Quantum Battleship API (Elitzur-Vaidman):**
-    ```bash
-    python app_quantum.py
-    ```
-    This will start the API for the Quantum Battleship game, usually on `http://localhost:5001` (Note: you might need to adjust ports if running both simultaneously or use a proxy).
+You need Python 3.11 or newer and Node.js 20 or newer.
 
-### 🌐 Frontend Setup
+```bash
+git clone https://github.com/IShauryaI/quantum-battleship-ibm.git
+cd quantum-battleship-ibm
+bash backend/run.sh
+```
 
-1.  **Navigate to the frontend directory:**
-    ```bash
-    cd frontend
-    ```
-2.  **Install Node.js dependencies:**
-    ```bash
-    npm install
-    ```
-3.  **Start the React development server:**
-    ```bash
-    npm run dev
-    ```
-    This will typically open the application in your browser at `http://localhost:5173`.
+In a second terminal:
 
-## 🗺️ API Endpoints
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-Both backend applications expose RESTful API endpoints for game management, ship placement, shooting, and retrieving game states. Refer to `backend/app.py` and `backend/app_quantum.py` for detailed endpoint documentation.
+Open `http://localhost:5173`.
 
-## 🕹️ How to Play
+## Test it
 
-*   **Classic Battleship:** Place your ships on the 10x10 grid, then take turns shooting at the AI's board. The AI will use its quantum intelligence to try and sink your fleet!
-*   **Quantum Battleship:** Place your 3 ships on the 5-cell grid. Use the "bomb" action to interact with the quantum circuit and deduce the location of your opponent's ships through probability measurements.
+```bash
+cd backend
+python -m pytest
+```
 
-## 🤝 Contributors
+## Folders
 
-Ali - Daniel - Shaurya - Mujtaba
+| File | What it does |
+| --- | --- |
+| `backend/quantum_battleship_core.py` | The five-cell game, the damage circuit and the scan |
+| `backend/quantum_ai.py` | Quantum random numbers and the computer player |
+| `backend/app.py`, `backend/app_quantum.py` | Web routes for both games |
+| `frontend` | React and TypeScript website |
 
+## Limits
 
----
-_Built for the Qiskit 2025 Hackathon_ 🚀
+- Circuits run on the Qiskit Aer simulator, not on a real quantum computer.
+- In the five-cell game the computer attacks a random cell.
+- Games are kept in memory and are lost when the server stops.
+
+## Team
+
+Ali, Daniel, Shaurya and Mujtaba

@@ -169,7 +169,7 @@ class GameBoard:
 
     def all_ships_sunk(self) -> bool:
         """Check if all ships are sunk"""
-        return all(ship.is_sunk() for ship in self.ships)
+        return bool(self.ships) and all(ship.is_sunk() for ship in self.ships)
 
     def get_visible_grid(self, hide_ships: bool = True) -> List[List[str]]:
         """

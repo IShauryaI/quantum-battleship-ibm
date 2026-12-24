@@ -7,10 +7,12 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 import uuid
 from game_logic import game_manager
+from app_quantum import quantum
 from models import ShipType
 
 app = Flask(__name__)
-CORS(app)  # Enable CORS for frontend communication
+CORS(app, origins=['http://localhost:5173', 'http://127.0.0.1:5173'])
+app.register_blueprint(quantum)
 
 
 # Store active games
@@ -43,7 +45,7 @@ def create_new_game():
     Create a new game instance.
     Body: { "player_name": "optional name" }
     """
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     player_name = data.get('player_name', 'Player')
 
     # Generate unique game ID
@@ -91,7 +93,7 @@ def setup_game(game_id):
             "message": "Game not found"
         }), 404
 
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     use_quantum = data.get('use_quantum', True)
 
     success = game_manager.setup_ai_board(game_id, use_quantum)
@@ -184,7 +186,7 @@ def player_shoot(game_id):
     x = data['x']
     y = data['y']
 
-    if not (0 <= x <= 9 and 0 <= y <= 9):
+    if type(x) is not int or type(y) is not int or not (0 <= x <= 9 and 0 <= y <= 9):
         return jsonify({
             "success": False,
             "message": "Coordinates must be between 0 and 9"
@@ -289,4 +291,4 @@ def internal_error(error):
 
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5001)
+    app.run(port=5001)

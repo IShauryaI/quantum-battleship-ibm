@@ -26,3 +26,4 @@ build/
 game_logs.txt
 detailed_logs.txt
 detailed_quantum_logs.txt
+.DS_Store
