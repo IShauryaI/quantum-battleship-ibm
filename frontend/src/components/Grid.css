@@ -110,3 +110,5 @@
   25% { transform: translateX(-5px); }
   75% { transform: translateX(5px); }
 }
+button.quantum-cell { font: inherit; }
+.cell-scan { font-size: 0.75rem; font-weight: 600; color: #003f5c; }

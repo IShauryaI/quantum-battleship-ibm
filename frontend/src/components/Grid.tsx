@@ -1,12 +1,16 @@
 // src/components/Grid.tsx
 import React from 'react';
 import './Grid.css';
+import type { ScanAnswer } from '../api/quantumApi';
+
+const SCAN_TEXT: Record<ScanAnswer, string> = { ship: '🚢 Ship found', empty: '🌊 Empty', touched: '🔔 Noticed, try again' };
 
 interface GridProps {
   playerShips: number[];
   opponentDamage: number[];
   onCellClick?: (position: number) => void;
   isSetupPhase: boolean;
+  scans?: Record<number, ScanAnswer>;
   selectedPosition?: number | null;
 }
 
@@ -15,7 +19,8 @@ const Grid: React.FC<GridProps> = ({
   opponentDamage,
   onCellClick,
   isSetupPhase,
-  selectedPosition
+  selectedPosition,
+  scans = {}
 }) => {
   const getCellClass = (position: number) => {
     const classes = ['quantum-cell'];
@@ -59,14 +64,16 @@ const Grid: React.FC<GridProps> = ({
       </h3>
       <div className="quantum-grid">
         {[0, 1, 2, 3, 4].map((position) => (
-          <div
+          <button
+            type="button"
             key={position}
             className={getCellClass(position)}
             onClick={() => onCellClick && onCellClick(position)}
           >
             <div className="cell-label">Position {position}</div>
             <div className="cell-content">{getCellContent(position)}</div>
-          </div>
+            {scans[position] && <div className="cell-scan">{SCAN_TEXT[scans[position]]}</div>}
+          </button>
         ))}
       </div>
     </div>

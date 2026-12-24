@@ -241,3 +241,6 @@
     font-size: 1.2em;
   }
 }
+.move-choice { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin: 12px 0; }
+.move-choice button { padding: 10px 18px; border: 2px solid #0077be; border-radius: 10px; background: #fff; color: #00547f; font: inherit; font-weight: 600; cursor: pointer; }
+.move-choice button[aria-pressed='true'] { background: #00547f; color: #fff; }
