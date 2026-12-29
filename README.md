@@ -4,6 +4,12 @@ A battleship game that runs on simulated quantum circuits, built with IBM's Qisk
 
 <img width="1728" alt="The Quantum Battleship game screen" src="https://github.com/user-attachments/assets/6d4bccd5-ff8c-44fa-8651-e66ec393a139" />
 
+## Screenshot
+
+![The middle of a battle. The computer hit the destroyer, and position 1 holds a damaged enemy ship.](docs/screenshots/battle.png)
+
+*The middle of a battle. The computer hit the destroyer, and position 1 holds a damaged enemy ship.*
+
 ## The game
 
 You and the computer each hide three ships in five cells. On your turn you can:
